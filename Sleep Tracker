@@ -1,0 +1,133 @@
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() => runApp(SleepTrackerApp());
+
+class SleepTrackerApp extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Sleep Tracker',
+      theme: ThemeData(
+        primarySwatch: Colors.blue,
+      ),
+      home: SleepTrackerPage(),
+    );
+  }
+}
+
+class SleepTrackerPage extends StatefulWidget {
+  @override
+  _SleepTrackerPageState createState() => _SleepTrackerPageState();
+}
+
+class _SleepTrackerPageState extends State<SleepTrackerPage> {
+  DateTime? sleepStartTime;
+  Duration totalSleepTime = Duration.zero;
+  String statusMessage = 'Press Start to begin sleep tracking';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSleepData();
+  }
+
+  Future<void> _loadSleepData() async {
+    SharedPreferences prefs = await SharedPreferences.getInstance();
+    final startTimeString = prefs.getString('sleepStartTime');
+    final totalSeconds = prefs.getInt('totalSleepSeconds') ?? 0;
+
+    if (startTimeString != null) {
+      sleepStartTime = DateTime.parse(startTimeString);
+      setState(() {
+        statusMessage = 'Sleep started at ${sleepStartTime!.toLocal()}';
+      });
+    }
+    totalSleepTime = Duration(seconds: totalSeconds);
+  }
+
+  Future<void> _saveSleepData() async {
+    SharedPreferences prefs = await SharedPreferences.getInstance();
+    if (sleepStartTime != null) {
+      await prefs.setString('sleepStartTime', sleepStartTime!.toIso8601String());
+    }
+    await prefs.setInt('totalSleepSeconds', totalSleepTime.inSeconds);
+  }
+
+  void _startSleep() {
+    setState(() {
+      sleepStartTime = DateTime.now();
+      statusMessage = 'Sleep started at ${sleepStartTime!.toLocal()}';
+    });
+    _saveSleepData();
+  }
+
+  void _stopSleep() {
+    if (sleepStartTime != null) {
+      final sleepEndTime = DateTime.now();
+      final sleepDuration = sleepEndTime.difference(sleepStartTime!);
+      totalSleepTime += sleepDuration;
+      setState(() {
+        statusMessage =
+            'Sleep stopped at ${sleepEndTime.toLocal()}. Duration: ${_formatDuration(sleepDuration)}. Total Sleep: ${_formatDuration(totalSleepTime)}';
+        sleepStartTime = null;
+      });
+      _saveSleepData();
+    }
+  }
+
+  String _formatDuration(Duration duration) {
+    String twoDigits(int n) => n.toString().padLeft(2, '0');
+    final hours = twoDigits(duration.inHours);
+    final minutes = twoDigits(duration.inMinutes.remainder(60));
+    final seconds = twoDigits(duration.inSeconds.remainder(60));
+    return '$hours:$minutes:$seconds';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isSleeping = sleepStartTime != null;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('Sleep Tracker'),
+      ),
+      body: Padding(
+        padding: EdgeInsets.all(16.0),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              statusMessage,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 18),
+            ),
+            SizedBox(height: 30),
+            ElevatedButton(
+              onPressed: isSleeping ? _stopSleep : _startSleep,
+              child: Text(isSleeping ? 'Stop Sleep' : 'Start Sleep'),
+            ),
+            SizedBox(height: 20),
+            Text(
+              'Total Sleep Time: ${_formatDuration(totalSleepTime)}',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            ),
+            SizedBox(height: 20),
+            ElevatedButton(
+              onPressed: () async {
+                SharedPreferences prefs = await SharedPreferences.getInstance();
+                await prefs.clear();
+                setState(() {
+                  sleepStartTime = null;
+                  totalSleepTime = Duration.zero;
+                  statusMessage = 'Data reset. Press Start to begin sleep tracking.';
+                });
+              },
+              child: Text('Reset Data'),
+              style: ElevatedButton.styleFrom(primary: Colors.red),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
